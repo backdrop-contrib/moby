@@ -51,7 +51,14 @@ Installation
   content type if it has none.
 
 - Optionally, choose the "Thumbnail image style" that apps show in place of
-  full-size photos and video thumbnails. It defaults to `large`.
+  full-size photos and video thumbnails. It defaults to Moby's own "Moby
+  preview (1200x1200)" style (`moby_preview`), which Moby installs. It scales
+  photos to fit within 1200 by 1200 pixels, without cropping or enlarging
+  them, since apps show thumbnails as wide as the screen. The setup wizard
+  selects it if the style chosen no longer exists, and the Moby Carousel
+  display uses it by default too. Edit it on the image styles page, or revert
+  it there to Moby's version. Uninstalling Moby removes it, unless it has been
+  changed, in which case it's kept as an ordinary style.
 
 
 Documentation
@@ -146,12 +153,14 @@ do:
   test module.
 - **Email login API** (`modules/moby_auth_email/tests/`), with codes emailed
   by the Moby email login module.
+- **Install defaults** (`tests/`), which checks that installing Moby adds its
+  image style and uses it by default, and that uninstalling removes it.
 
-Both extend `MobyApiTestCase`, in `tests/moby_test_case.test`, which makes
+The two login tests extend `MobyApiTestCase`, in `tests/moby_test_case.test`, which makes
 requests as the apps do. Enable the **Testing** module to run them at
 `admin/config/development/testing`, or from the command line:
 
-    php core/scripts/run-tests.sh --url http://localhost --class MobyAuthStepsTestCase,MobyAuthEmailTestCase
+    php core/scripts/run-tests.sh --url http://localhost --class MobyAuthStepsTestCase,MobyAuthEmailTestCase,MobyInstallTestCase
 
 ### Status
 

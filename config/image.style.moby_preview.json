@@ -1,0 +1,18 @@
+{
+    "_config_name": "image.style.moby_preview",
+    "overridden": false,
+    "module": "moby",
+    "label": "Moby preview (1200x1200)",
+    "name": "moby_preview",
+    "effects": [
+        {
+            "name": "image_scale",
+            "data": {
+                "width": "1200",
+                "height": "1200",
+                "upscale": 0
+            },
+            "weight": 1
+        }
+    ]
+}

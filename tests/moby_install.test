@@ -1,0 +1,86 @@
+<?php
+/**
+ * @file
+ * Tests for what Moby sets up when it is installed.
+ */
+
+/**
+ * Tests Moby's default image style and the settings that use it.
+ */
+class MobyInstallTestCase extends BackdropWebTestCase {
+
+  /**
+   * The minimal profile, so only what Moby installs is there.
+   *
+   * @var string
+   */
+  protected $profile = 'testing';
+
+  /**
+   * {@inheritdoc}
+   */
+  protected function setUp() {
+    parent::setUp(array('moby'));
+  }
+
+  /**
+   * Tests that installing Moby adds its image style and uses it by default.
+   */
+  public function testDefaultImageStyle() {
+    $style = image_style_load(MOBY_DEFAULT_THUMBNAIL_STYLE);
+    $this->assertTrue($style, 'Installing Moby adds its image style.');
+    $this->assertEqual($style['name'], 'moby_preview');
+    $this->assertEqual($style['label'], 'Moby preview (1200x1200)');
+    $this->assertEqual($style['module'], 'moby', 'The style is provided by Moby, so it can be reverted to Moby\'s version.');
+    $this->assertEqual($style['storage'], IMAGE_STORAGE_DEFAULT, 'The style has not been changed from Moby\'s version.');
+    $effect = reset($style['effects']);
+    $this->assertEqual($effect['name'], 'image_scale', 'The style scales photos, without cropping them.');
+    $this->assertEqual(array((int) $effect['data']['width'], (int) $effect['data']['height'], (int) $effect['data']['upscale']), array(1200, 1200, 0), 'It fits photos within 1200 by 1200 pixels, without enlarging them.');
+
+    // A photo is scaled to fit, keeping its shape.
+    $dimensions = array('width' => 3000, 'height' => 4000);
+    image_style_transform_dimensions('moby_preview', $dimensions);
+    $this->assertEqual($dimensions, array('width' => 900, 'height' => 1200), 'A tall photo is scaled to fit within the box.');
+    $dimensions = array('width' => 600, 'height' => 400);
+    image_style_transform_dimensions('moby_preview', $dimensions);
+    $this->assertEqual($dimensions, array('width' => 600, 'height' => 400), 'A small photo is not enlarged.');
+
+    // Thumbnails and the carousel use it by default.
+    $this->assertEqual(config_get('moby.settings', 'thumbnail_style'), 'moby_preview', 'Thumbnails use the style by default.');
+    $formatters = moby_field_formatter_info();
+    $this->assertEqual($formatters['moby_carousel']['settings']['image_style'], 'moby_preview', 'The Moby Carousel display uses the style by default.');
+
+    // Uninstalling Moby removes it.
+    $this->uninstallMoby();
+    $this->assertFalse(image_style_load('moby_preview'), 'Uninstalling Moby removes its image style.');
+  }
+
+  /**
+   * Tests that uninstalling Moby keeps its image style if it was changed.
+   */
+  public function testChangedImageStyleIsKept() {
+    $style = image_style_load('moby_preview');
+    $effect = reset($style['effects']);
+    $effect['data']['width'] = 1080;
+    image_effect_save('moby_preview', $effect);
+    backdrop_static_reset('image_styles');
+    $this->assertEqual(image_style_load('moby_preview')['storage'], IMAGE_STORAGE_OVERRIDE, 'The changed style is marked as changed from Moby\'s version.');
+
+    $this->uninstallMoby();
+    $style = image_style_load('moby_preview');
+    $this->assertTrue($style, 'Uninstalling Moby keeps a style an administrator changed.');
+    $this->assertEqual(reset($style['effects'])['data']['width'], 1080, 'The change is kept.');
+    $this->assertEqual($style['storage'], IMAGE_STORAGE_NORMAL, 'The style no longer belongs to Moby, so it can\'t be reverted to a version that no longer exists.');
+  }
+
+  /**
+   * Disables and uninstalls Moby, and clears what caches image styles.
+   */
+  protected function uninstallMoby() {
+    module_disable(array('moby'));
+    backdrop_uninstall_modules(array('moby'));
+    backdrop_static_reset('image_styles');
+    cache()->delete('image_styles');
+  }
+
+}

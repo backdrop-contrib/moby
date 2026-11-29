@@ -12,6 +12,33 @@ function moby_install() {
 }
 
 /**
+ * Implements hook_uninstall().
+ *
+ * Removes Moby's image style. Backdrop removes only the config a module
+ * declares with hook_config_info(), and image styles belong to the image
+ * module. Anything still using the style, such as an image field's display,
+ * is switched to Backdrop's "Large" style. A style an administrator has
+ * changed is kept, as an ordinary style that no longer belongs to Moby.
+ */
+function moby_uninstall() {
+  backdrop_static_reset('image_styles');
+  $style = image_style_load('moby_preview');
+  if (!$style || $style['module'] !== 'moby') {
+    return;
+  }
+  if ($style['storage'] == IMAGE_STORAGE_DEFAULT) {
+    image_style_delete($style, 'large');
+  }
+  else {
+    $config = config('image.style.moby_preview');
+    $config->clear('module');
+    $config->clear('overridden');
+    $config->save();
+  }
+  image_style_flush($style);
+}
+
+/**
  * Implements hook_schema().
  */
 function moby_schema() {

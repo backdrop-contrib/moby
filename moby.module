@@ -25,6 +25,19 @@ define('MOBY_API_VERSION', 2);
 define('MOBY_API_MIN_VERSION', 2);
 
 /**
+ * The image style Moby uses by default: its own "Moby preview (1200x1200)".
+ *
+ * Moby installs it from config/image.style.moby_preview.json. It scales photos
+ * to fit within 1200 by 1200 pixels, without cropping or enlarging them, as
+ * apps show thumbnails as wide as the screen, such as in the feed's carousel,
+ * and the site's carousels fit each photo without cropping it. It is the
+ * default thumbnail style (config/moby.settings.json) and the default image
+ * style of the Moby Carousel formatter, and the setup wizard selects it if the
+ * thumbnail style chosen no longer exists.
+ */
+define('MOBY_DEFAULT_THUMBNAIL_STYLE', 'moby_preview');
+
+/**
  * The base path of all REST API endpoints. Clients send the API version they
  * were built for in the "api" query parameter, such as ?api=2. Requests
  * without one are answered as the newest version.
@@ -828,7 +841,7 @@ function moby_field_formatter_info() {
       'description' => t('Shows photos and videos one at a time, with buttons and swiping to move between them.'),
       'field types' => array('file', 'image'),
       'settings' => array(
-        'image_style' => 'large',
+        'image_style' => MOBY_DEFAULT_THUMBNAIL_STYLE,
       ),
     ),
   );

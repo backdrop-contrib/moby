@@ -579,7 +579,7 @@ function moby_settings_form_general($form_type) {
   $form['thumbnail_style'] = array(
     '#type' => 'select',
     '#title' => t('Thumbnail image style'),
-    '#description' => t('The image style of the thumbnails apps show in place of full-size photos and video thumbnails, such as in lists of posts. Choose or add one on the <a href="@url">image styles</a> page.', array('@url' => url('admin/config/media/image-styles'))),
+    '#description' => t('The image style of the thumbnails apps show in place of full-size photos and video thumbnails, such as in the carousels of the list of posts, which are as wide as the screen. Moby\'s own "Moby preview (1200x1200)" style is recommended. Choose or add one on the <a href="@url">image styles</a> page.', array('@url' => url('admin/config/media/image-styles'))),
     '#options' => image_style_options(FALSE),
     '#default_value' => $config->get('thumbnail_style'),
     '#required' => TRUE,
@@ -900,6 +900,12 @@ function moby_setup_wizard_form_content_submit($form, &$form_state) {
   if ($coordinates && !field_info_instance('node', $coordinates, $form_state['values']['node_type'])) {
     config_set('moby.settings', 'mapping.location.coordinates_field', '');
   }
+
+  // Thumbnails use Moby's own preview style, unless the site has chosen
+  // another that still exists.
+  if (!image_style_load((string) config_get('moby.settings', 'thumbnail_style')) && image_style_load(MOBY_DEFAULT_THUMBNAIL_STYLE)) {
+    config_set('moby.settings', 'thumbnail_style', MOBY_DEFAULT_THUMBNAIL_STYLE);
+  }
 }
 
 /**
@@ -961,7 +967,7 @@ function _moby_setup_create_content_type() {
         'default' => array(
           'label' => 'hidden',
           'type' => 'moby_carousel',
-          'settings' => array('image_style' => 'large'),
+          'settings' => array('image_style' => MOBY_DEFAULT_THUMBNAIL_STYLE),
           'weight' => 1,
         ),
       ),
