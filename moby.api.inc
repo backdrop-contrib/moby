@@ -561,6 +561,15 @@ function moby_api_media_upload() {
     $_FILES['files'][$key]['moby_media'] = $upload[$key];
   }
   $validators = file_field_widget_upload_validators($media_field['field'], $media_field['instance']);
+  if ($media_type === 'image') {
+    // Phone cameras often save photos sideways, with an EXIF tag that says
+    // how to turn them. Browsers follow the tag, but image styles drop it, so
+    // a portrait photo would be shown on its side. Turn the photo itself.
+    // The image widget does this when its "orientate" setting is on, but the
+    // media field is usually a file field, which has no such setting, and
+    // file_field_widget_upload_validators() doesn't add it in any case.
+    $validators['file_validate_image_orientation'] = array(TRUE);
+  }
   $validators['file_validate_size'] = array($max_size);
   $file = file_save_upload('moby_media', $validators, $destination);
 
