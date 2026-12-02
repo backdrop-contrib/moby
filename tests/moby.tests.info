@@ -9,3 +9,9 @@ name = Install defaults
 description = Checks that installing Moby adds its image style, and uses it for thumbnails and carousels by default.
 group = Moby
 file = moby_install.test
+
+[MobyAuthPasswordTestCase]
+name = Password login API
+description = Logs in through the REST API with a username and password, including a username with spaces, and checks a login redirected to a GET gets a helpful error.
+group = Moby
+file = moby_auth.test

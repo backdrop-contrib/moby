@@ -304,3 +304,41 @@ class MobyAuthStepsTestCase extends MobyApiTestCase {
   }
 
 }
+
+/**
+ * Tests logging in with a username and password, the default mechanism.
+ */
+class MobyAuthPasswordTestCase extends MobyApiTestCase {
+
+  /**
+   * {@inheritdoc}
+   */
+  protected function setUp() {
+    parent::setUp(array('moby'));
+  }
+
+  /**
+   * Tests usernames with spaces, and logins that arrive as GET requests.
+   */
+  public function testPasswordLogin() {
+    // Usernames may contain spaces, as on the login form.
+    $account = $this->backdropCreateUser(array('post via moby'));
+    $account->name = 'Test User ' . $this->randomName(4);
+    $account->save();
+
+    $response = $this->loginRequest('password', array('username' => $account->name, 'password' => 'wrong'));
+    $this->assertError($response, 401, 'invalid_credentials', FALSE, 'password');
+
+    $response = $this->loginRequest('password', array('username' => $account->name, 'password' => $account->pass_raw));
+    $this->assertResponse(201, 'A username with spaces logs in.');
+    $this->assertTrue(!empty($response['token']), 'The response has a token.');
+    $this->assertEqual($response['user']['name'], $account->name, 'The token is for the account that logged in.');
+
+    // A redirected login arrives as a GET, and names the address to use.
+    $response = $this->apiRequest('GET', '/auth/token');
+    $this->assertError($response, 405, 'method_not_allowed', FALSE);
+    $address = preg_replace('#^https?://#', '', $GLOBALS['base_url']);
+    $this->assertTrue(strpos($response['error']['message'], $address) !== FALSE, 'The message names the address to use.');
+  }
+
+}

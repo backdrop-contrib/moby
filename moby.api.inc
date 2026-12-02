@@ -307,6 +307,14 @@ function moby_api_auth_token() {
       }
       moby_token_delete($record->tid);
       return moby_response(NULL, 204);
+
+    case 'GET':
+      // Apps only ever POST here. A GET almost always means the app was
+      // redirected, such as from example.com to www.example.com: clients
+      // resend a redirected POST as a GET, without its body. Name the address
+      // that works, which apps from before they followed redirects need.
+      $address = preg_replace('#^https?://#', '', $GLOBALS['base_url']);
+      return moby_error(405, 'method_not_allowed', t('The site redirected the login to a different address. Add the site again using the address @address.', array('@address' => $address)), NULL, array('Allow' => 'POST, DELETE'));
   }
   return moby_method_not_allowed(array('POST', 'DELETE'));
 }
