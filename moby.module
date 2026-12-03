@@ -1461,3 +1461,13 @@ function moby_status_text($status) {
   );
   return isset($phrases[$status]) ? $phrases[$status] : '';
 }
+
+/**
+ * Implements hook_pager_fix_exclude_paths_alter().
+ *
+ * Exclude Moby API paths from the Pager Fix module.
+ */
+function moby_pager_fix_exclude_paths_alter(array &$exclude_paths) {
+  $exclude_paths[] = 'api/moby';
+  $exclude_paths[] = 'api/moby/*';
+}
