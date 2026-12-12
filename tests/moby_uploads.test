@@ -1,0 +1,116 @@
+<?php
+/**
+ * @file
+ * Tests for Moby's upload limits.
+ */
+
+require_once __DIR__ . '/moby_test_case.test';
+
+/**
+ * Tests the "Maximum video upload size" setting.
+ */
+class MobyVideoSizeTestCase extends MobyApiTestCase {
+
+  /**
+   * {@inheritdoc}
+   */
+  protected function setUp() {
+    parent::setUp(array('moby'));
+
+    // A content type with a media field that accepts photos and videos.
+    $this->backdropCreateContentType(array('type' => 'mobile', 'name' => 'Mobile'));
+    field_create_field(array(
+      'field_name' => 'field_media',
+      'type' => 'file',
+      'cardinality' => FIELD_CARDINALITY_UNLIMITED,
+    ));
+    field_create_instance(array(
+      'field_name' => 'field_media',
+      'entity_type' => 'node',
+      'bundle' => 'mobile',
+      'label' => 'Media',
+      'settings' => array('file_extensions' => 'jpg mp4'),
+    ));
+    $config = config('moby.settings');
+    $config->set('node_type', 'mobile');
+    $config->set('mapping.media.field', 'field_media');
+    $config->save();
+  }
+
+  /**
+   * Returns the message of the video size setup issue in GET /meta, if any.
+   */
+  protected function videoSizeIssue() {
+    $meta = $this->apiRequest('GET', '/meta');
+    $this->assertResponse(200);
+    foreach ($meta['setup_issues'] as $issue) {
+      if ($issue['code'] === 'video_size_limit') {
+        $this->assertEqual($issue['severity'], 'warning', 'The issue is a warning, as photos can still be posted.');
+        return $issue['message'];
+      }
+    }
+    return NULL;
+  }
+
+  /**
+   * Tests that the form refuses limits no video fits, and accepts others.
+   */
+  public function testValidation() {
+    $this->backdropLogin($this->backdropCreateUser(array('administer site configuration', 'administer moby')));
+    $path = 'admin/config/services/moby/setup/uploads';
+
+    // A unit is required, even for a number of bytes that is large enough.
+    foreach (array('512', '0', '2097152', 'large', 'MB', '2 XB') as $value) {
+      $this->backdropPost($path, array('max_video_size' => $value), t('Continue'));
+      $this->assertText('must be a number followed by a unit', format_string('"@value" is refused, as it is not a number with a unit.', array('@value' => $value)));
+    }
+    foreach (array('512 B', '512 bytes', '80 KB', '0 MB', '0.5 MB') as $value) {
+      $this->backdropPost($path, array('max_video_size' => $value), t('Continue'));
+      $this->assertText('must be at least 1 MB', format_string('"@value" is refused, as it is too small.', array('@value' => $value)));
+    }
+    $this->assertIdentical(config_get('moby.settings', 'max_video_size'), '', 'No refused value is saved.');
+
+    foreach (array('1 MB', '1.5MB', '2M', '2048 KB', '2097152 bytes', '') as $value) {
+      $this->backdropPost($path, array('max_video_size' => $value), t('Continue'));
+      $this->assertNoText('Maximum video upload size', format_string('"@value" is accepted.', array('@value' => $value)));
+      config('moby.settings')->load();
+      $this->assertIdentical(config_get('moby.settings', 'max_video_size'), $value, 'The accepted value is saved.');
+    }
+  }
+
+  /**
+   * Tests that a tiny limit that is already saved is reported.
+   */
+  public function testTinyLimitIsReported() {
+    // This comes first, as form submissions don't work after API requests,
+    // which leave their HTTP method set in the test browser.
+    $this->backdropLogin($this->backdropCreateUser(array('administer site configuration', 'administer moby')));
+
+    $this->assertNull($this->videoSizeIssue(), 'No limit is not an issue.');
+    config_set('moby.settings', 'max_video_size', '1 MB');
+    $this->assertNull($this->videoSizeIssue(), 'A limit a video can fit is not an issue.');
+
+    config_set('moby.settings', 'max_video_size', '512');
+    $message = (string) $this->videoSizeIssue();
+    $this->assertTrue(strpos($message, '512 bytes') !== FALSE, 'The issue gives the limit.');
+    $this->assertTrue(strpos($message, 'Configuration > Web services > Moby') !== FALSE, 'The issue says where to change the setting.');
+
+    $this->backdropGet('admin/config/services/moby/setup/uploads');
+    $this->assertText('The maximum upload size for videos is 512 bytes.', 'The setup wizard reports the limit.');
+    $this->assertText('The "Maximum video upload size" setting below is limiting videos.', 'The setup wizard says which setting is limiting videos.');
+
+    // The media field's own limit is named instead when it is the cause.
+    config_set('moby.settings', 'max_video_size', '');
+    $instance = field_info_instance('node', 'field_media', 'mobile');
+    $instance['settings']['max_filesize'] = '512';
+    field_update_instance($instance);
+    $message = (string) $this->videoSizeIssue();
+    $this->assertTrue(strpos($message, 'media field') !== FALSE, 'The issue names the media field when its limit is the cause.');
+
+    // A field that doesn't accept videos has no use for the limit.
+    $instance['settings']['file_extensions'] = 'jpg';
+    field_update_instance($instance);
+    $this->assertNull($this->videoSizeIssue(), 'The limit is not an issue if videos are not accepted.');
+  }
+
+}

@@ -99,6 +99,8 @@ The test cases in the **Moby** group log in through the REST API as the apps do:
   test module.
 - **Email login API** (`modules/moby_auth_email/tests/`), with codes emailed
   by the Moby email login module.
+- **Video size limit** (`tests/`), which checks that a maximum video upload
+  size too small for any video is refused and reported.
 - **Install defaults** (`tests/`), which checks that installing Moby adds its
   image style and uses it by default, and that uninstalling removes it.
 
