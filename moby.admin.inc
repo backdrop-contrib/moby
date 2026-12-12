@@ -535,7 +535,7 @@ function moby_settings_form_uploads($form_type) {
   $form['max_video_size'] = array(
     '#type' => 'textfield',
     '#title' => t('Maximum video upload size'),
-    '#description' => t('Enter a value like "80 KB" or "50 MB" to restrict the size of uploaded videos. The app uses this limit to decide how much to compress videos before uploading. This may not exceed PHP\'s maximum upload size (currently <strong>%limit</strong>), which is used if left empty.', array('%limit' => format_size(file_upload_max_size()))),
+    '#description' => t('Enter a size with a unit (bytes, KB, MB, or GB), such as "100 MB", to restrict the size of uploaded videos. The app uses this limit to decide how much to compress videos before uploading. This may not exceed PHP\'s maximum upload size (currently <strong>%limit</strong>), which is used if left empty.', array('%limit' => format_size(file_upload_max_size()))),
     '#size' => 10,
     '#default_value' => config_get('moby.settings', 'max_video_size'),
     '#element_validate' => array('_moby_settings_form_validate_max_size'),
@@ -1233,23 +1233,30 @@ function moby_setup_wizard_form_tags($form, &$form_state) {
 
 /**
  * Builds step 5 of the setup wizard: The maximum upload size.
+ *
+ * This reports the limit for videos, the largest files the app uploads, and
+ * each of the settings that lowers it.
  */
 function moby_setup_wizard_form_uploads($form, &$form_state) {
   $php_limit = file_upload_max_size();
-  $limit = moby_max_upload_size();
+  $upload_limit = moby_max_upload_size();
+  $limit = moby_max_video_size();
   $recommended = format_size(MOBY_RECOMMENDED_UPLOAD_SIZE);
   if ($limit >= MOBY_RECOMMENDED_UPLOAD_SIZE) {
     $class = 'status';
-    $message = t('The maximum upload size is %limit, which is enough for video content.', array('%limit' => format_size($limit)));
+    $message = t('The maximum upload size for videos is %limit, which is enough for video content.', array('%limit' => format_size($limit)));
   }
   else {
     $class = 'warning';
-    $message = t('The maximum upload size is %limit. We recommend at least %recommended for video content. The app compresses larger videos to fit, and rejects those it can\'t.', array('%limit' => format_size($limit), '%recommended' => $recommended));
+    $message = t('The maximum upload size for videos is %limit. We recommend at least %recommended. The app compresses larger videos to fit, and rejects those it can\'t.', array('%limit' => format_size($limit), '%recommended' => $recommended));
     if ($php_limit < MOBY_RECOMMENDED_UPLOAD_SIZE) {
       $message .= ' ' . t('To increase it, set PHP\'s <code>upload_max_filesize</code> and <code>post_max_size</code> (in php.ini, or ask your hosting provider). They are currently %upload and %post.', array('%upload' => ini_get('upload_max_filesize'), '%post' => ini_get('post_max_size')));
     }
-    if ($limit < $php_limit) {
-      $message .= ' ' . t('The media field\'s "Maximum upload size" setting is also limiting uploads.');
+    if ($upload_limit < $php_limit) {
+      $message .= ' ' . t('The media field\'s "Maximum upload size" setting is limiting uploads to %limit.', array('%limit' => format_size($upload_limit)));
+    }
+    if ($limit < $upload_limit) {
+      $message .= ' ' . t('The "Maximum video upload size" setting below is limiting videos.');
     }
   }
   $form['report'] = array(
@@ -1394,9 +1401,11 @@ function moby_setup_wizard_form_done($form, &$form_state) {
 }
 
 /**
- * Element validate callback for maximum upload size settings.
+ * Element validate callback for the maximum video upload size setting.
  *
- * Ensures the value can be parsed and does not exceed PHP's upload limit.
+ * Ensures the value has a unit, is large enough for a video, and does not
+ * exceed PHP's upload limit. parse_size() reads a number without a unit as
+ * bytes, which is rarely what was meant, so the unit is required.
  */
 function _moby_settings_form_validate_max_size($element, &$form_state) {
   $value = trim($element['#value']);
@@ -1404,8 +1413,11 @@ function _moby_settings_form_validate_max_size($element, &$form_state) {
     return;
   }
   $size = parse_size($value);
-  if (!preg_match('/^\d+(\.\d+)?\s*[bkmgtpezy]?b?$/i', $value) || $size <= 0) {
-    form_error($element, t('The "!name" option must contain a valid value. You may either leave the text field empty or enter a string like "512" (bytes), "80 KB" (kilobytes) or "50 MB" (megabytes).', array('!name' => $element['#title'])));
+  if (!preg_match('/^\d+(\.\d+)?\s*(bytes?|b|[kmgtpezy]b?)$/i', $value)) {
+    form_error($element, t('The "!name" option must be a number followed by a unit (bytes, KB, MB, or GB), such as "100 MB". Leave it empty to use PHP\'s maximum upload size.', array('!name' => $element['#title'])));
+  }
+  elseif ($size < MOBY_MIN_VIDEO_SIZE_LIMIT) {
+    form_error($element, t('The "!name" option must be at least %minimum.', array('!name' => $element['#title'], '%minimum' => format_size(MOBY_MIN_VIDEO_SIZE_LIMIT))));
   }
   elseif ($size > file_upload_max_size()) {
     form_error($element, t('The "!name" option may not exceed PHP\'s maximum upload size of %limit.', array('!name' => $element['#title'], '%limit' => format_size(file_upload_max_size()))));

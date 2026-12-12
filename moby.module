@@ -50,6 +50,14 @@ define('MOBY_API_PATH', 'api/moby');
 define('MOBY_MAX_ALT_LENGTH', 2000);
 
 /**
+ * The smallest useful maximum video upload size, in bytes (1 MB).
+ *
+ * No video fits a smaller limit, however much the app compresses it, so a
+ * limit below this is a mistake, such as "512" (bytes) meant as "512 MB".
+ */
+define('MOBY_MIN_VIDEO_SIZE_LIMIT', 1024 * 1024);
+
+/**
  * The maximum number of photos and videos in a post.
  *
  * The media field's number of values may lower this further.

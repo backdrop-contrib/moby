@@ -264,6 +264,16 @@ function moby_setup_issues() {
     elseif (!$extensions['image']) {
       $add('media_extensions', 'warning', t('Photos cannot be posted, because the media field does not allow any photo file extensions.'));
     }
+
+    $video_limit = moby_max_video_size();
+    if ($extensions['video'] && $video_limit < MOBY_MIN_VIDEO_SIZE_LIMIT) {
+      // Name the setting to change: Moby's own, or else the limit for every
+      // upload, which comes from the media field or PHP.
+      $message = $video_limit < moby_max_upload_size()
+        ? t('Videos cannot be posted, because the maximum video upload size is only @size. A site administrator can change it at !page.', array('@size' => format_size($video_limit), '!page' => $settings_page))
+        : t('Videos cannot be posted, because the site\'s maximum upload size is only @size. A site administrator can change it in the media field\'s settings or PHP\'s configuration.', array('@size' => format_size($video_limit)));
+      $add('video_size_limit', 'warning', $message);
+    }
   }
 
   if (!empty($mapping['tags']['vocabulary'])) {

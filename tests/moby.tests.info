@@ -15,3 +15,9 @@ name = Password login API
 description = Logs in through the REST API with a username and password, including a username with spaces, and checks a login redirected to a GET gets a helpful error.
 group = Moby
 file = moby_auth.test
+
+[MobyVideoSizeTestCase]
+name = Video size limit
+description = Checks that a maximum video upload size too small for any video is refused by the settings form, and reported by the setup wizard and to the apps.
+group = Moby
+file = moby_uploads.test
