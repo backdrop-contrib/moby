@@ -138,6 +138,7 @@ function moby_api_meta() {
     'limits' => array(
       'max_upload_size' => moby_max_upload_size(),
       'max_media_per_post' => moby_max_media_per_post(),
+      'max_title_length' => MOBY_MAX_TITLE_LENGTH,
       'max_description_length' => NULL,
       'max_alt_length' => MOBY_MAX_ALT_LENGTH,
       'max_tags_per_post' => MOBY_MAX_TAGS_PER_POST,
@@ -163,6 +164,8 @@ function moby_api_meta() {
       'order' => moby_post_order('default'),
     ),
     'features' => array(
+      // Whether apps ask for titles, rather than the site generating them.
+      'title' => moby_title_in_app(),
       'location' => $location_name || $location_coordinates,
       'location_name' => $location_name,
       'location_coordinates' => $location_coordinates,
@@ -1108,7 +1111,11 @@ function moby_api_posts_create() {
 
   $node = entity_create('node', array('type' => $node_type));
   node_object_prepare($node);
-  $values['title'] = moby_post_generate_title($values['description'], $values['timestamp']);
+  // Apps from before API version 3 don't send titles, even if the site is set
+  // to have them written in the app.
+  if (!isset($values['title'])) {
+    $values['title'] = moby_post_generate_title($values['description'], $values['timestamp']);
+  }
   moby_post_apply($node, $values);
 
   try {
@@ -1185,14 +1192,15 @@ function moby_api_posts_update($post_id) {
     return moby_response(moby_post_data($node));
   }
 
-  // The title is generated from the description, or from the date if there is
+  // Titles written in the app only change when the app sends one. Otherwise,
+  // the title is generated from the description, or from the date if there is
   // no description. It is only regenerated when one of those changes, so a
   // title written on the site is kept when an app sends unchanged values.
   $old_description = moby_post_description($node);
   $old_timestamp = moby_post_timestamp($node);
   $description = isset($values['description']) ? $values['description'] : $old_description;
   $timestamp = isset($values['timestamp']) ? $values['timestamp'] : $old_timestamp;
-  if ($description !== $old_description || ($description === '' && $timestamp !== $old_timestamp)) {
+  if (!moby_title_in_app() && ($description !== $old_description || ($description === '' && $timestamp !== $old_timestamp))) {
     $values['title'] = moby_post_generate_title($description, $timestamp);
   }
 
@@ -1306,6 +1314,7 @@ function moby_post_sync_alt(array $media) {
  * @return array
  *   Either an error response from moby_error(), or the validated values:
  *   - client_id: The client ID, if provided.
+ *   - title: The title, if provided and titles are written in the app.
  *   - description: The description, or an empty string.
  *   - timestamp: The post date as a Unix timestamp.
  *   - location: An array with "name", "latitude", and "longitude" keys, each
@@ -1328,6 +1337,20 @@ function moby_post_validate(array $data, $account, $node = NULL) {
         return moby_error(422, 'validation_failed', t('The @property may not be null. Leave it out to keep the current value.', array('@property' => $property)), $property);
       }
     }
+  }
+
+  // Title. It is ignored if the site generates titles, like other properties
+  // the site doesn't support.
+  if (moby_title_in_app() && array_key_exists('title', $data)) {
+    // Titles are a single line of plain text.
+    $title = is_string($data['title']) ? trim(preg_replace('/\s+/u', ' ', $data['title'])) : '';
+    if ($title === '') {
+      return moby_error(422, 'validation_failed', t('A title is required.'), 'title');
+    }
+    if (backdrop_strlen($title) > MOBY_MAX_TITLE_LENGTH) {
+      return moby_error(422, 'validation_failed', t('The title may be at most @max characters.', array('@max' => MOBY_MAX_TITLE_LENGTH)), 'title');
+    }
+    $values['title'] = $title;
   }
 
   // Description.
@@ -1577,7 +1600,7 @@ function moby_parse_date($value) {
  * @param Node $node
  *   The node to update.
  * @param array $values
- *   Values from moby_post_validate(), and optionally the node's "title".
+ *   Values from moby_post_validate(), and optionally a generated "title".
  */
 function moby_post_apply($node, array $values) {
   $config = config('moby.settings');
@@ -1787,7 +1810,7 @@ function moby_coordinates_field() {
 /**
  * Generates a node title for a post.
  *
- * Posts do not have titles in the API, so the title is the start of the
+ * Used unless the title is written in the app. The title is the start of the
  * description, or the date if there is no description.
  *
  * @param string $description
@@ -1809,7 +1832,7 @@ function moby_post_title($description, $timestamp, $length, $is_html) {
   if ($text === '') {
     return t('Post from @date', array('@date' => format_date($timestamp, 'medium')));
   }
-  return truncate_utf8($text, min((int) $length, 255), TRUE, TRUE);
+  return truncate_utf8($text, min((int) $length, MOBY_MAX_TITLE_LENGTH), TRUE, TRUE);
 }
 
 /**
@@ -1935,6 +1958,8 @@ function moby_post_data($node) {
     'url' => url('node/' . $node->nid, array('absolute' => TRUE)),
     'api_url' => url(MOBY_API_PATH . '/posts/' . $node->nid, array('absolute' => TRUE)),
     'status' => $node->status ? 'published' : 'draft',
+    // Generated titles are left out, as apps don't show or edit them.
+    'title' => moby_title_in_app() ? $node->title : NULL,
     'description' => (string) $field_value($mapping['description']['field']),
     'date' => format_date($timestamp, 'custom', 'c'),
     'location' => $location,

@@ -5,7 +5,9 @@
  * location, in the order of the content type's display settings.
  *
  * The theme's node template still prints the post's title, date, and links
- * around this. To change it, copy this file into your theme.
+ * around this. The title is only printed if Moby is set to show a title field
+ * in the app, as generated titles repeat the description. To change this
+ * template, copy this file into your theme.
  *
  * Available variables:
  * - $media: The rendered photos and videos.

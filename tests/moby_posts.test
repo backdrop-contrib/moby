@@ -1,0 +1,175 @@
+<?php
+/**
+ * @file
+ * Tests for posts made through the Moby REST API.
+ */
+
+require_once __DIR__ . '/moby_test_case.test';
+
+/**
+ * Tests the "Title" setting: titles written in the app, or generated.
+ */
+class MobyPostTitleTestCase extends MobyApiTestCase {
+
+  /**
+   * The API token of the user who posts.
+   *
+   * @var string
+   */
+  protected $token;
+
+  /**
+   * {@inheritdoc}
+   */
+  protected function setUp() {
+    parent::setUp(array('moby'));
+
+    $this->backdropCreateContentType(array('type' => 'mobile', 'name' => 'Mobile'));
+    field_create_field(array('field_name' => 'field_text', 'type' => 'text_long'));
+    field_create_instance(array(
+      'field_name' => 'field_text',
+      'entity_type' => 'node',
+      'bundle' => 'mobile',
+      'label' => 'Description',
+      'display' => array(
+        'default' => array('label' => 'hidden', 'type' => 'text_default'),
+        'teaser' => array('label' => 'hidden', 'type' => 'text_default'),
+      ),
+    ));
+    $config = config('moby.settings');
+    $config->set('node_type', 'mobile');
+    $config->set('mapping.description.field', 'field_text');
+    $config->set('title_length', 20);
+    $config->save();
+    $this->resetAll();
+
+    // Pages are viewed as a visitor.
+    user_role_grant_permissions(BACKDROP_ANONYMOUS_ROLE, array('access content'));
+    $account = $this->backdropCreateUser(array(
+      'access content',
+      'post via moby',
+      'create mobile content',
+      'edit own mobile content',
+    ));
+    $response = $this->loginRequest('password', array('username' => $account->name, 'password' => $account->pass_raw));
+    $this->token = $response['token'];
+  }
+
+  /**
+   * Returns a post's title as stored by the site.
+   */
+  protected function storedTitle(array $post) {
+    return node_load($post['id'], NULL, TRUE)->title;
+  }
+
+  /**
+   * Tests that generated titles are kept out of the API and off the site.
+   */
+  public function testGeneratedTitles() {
+    $meta = $this->apiRequest('GET', '/meta');
+    $this->assertIdentical($meta['features']['title'], FALSE, 'New sites generate titles.');
+
+    $description = 'Sunset hike up the ridge with everyone';
+    $post = $this->apiRequest('POST', '/posts', array('title' => 'Ignored', 'description' => $description), $this->token);
+    $this->assertResponse(201);
+    $this->assertNull($post['title'], 'A generated title is not in the API.');
+    $title = $this->storedTitle($post);
+    $this->assertEqual($title, 'Sunset hike up the…', 'The title is the start of the description.');
+
+    $this->apiRequest('PATCH', '/posts/' . $post['id'], array('description' => 'Lake ' . $description), $this->token);
+    $title = $this->storedTitle($post);
+    $this->assertEqual($title, 'Lake Sunset hike up…', 'Changing the description generates the title again.');
+
+    // The post's own page keeps its title for browsers and screen readers.
+    $this->backdropGet('node/' . $post['id']);
+    $this->assertText($description, 'The page shows the description.');
+    $this->assertTrue($this->xpath('//h1/span[@class="element-invisible" and text()=:title]', array(':title' => $title)), 'The page heading is only for screen readers.');
+    $this->assertTitle($title . ' | Backdrop CMS', 'The page title is kept.');
+
+    $teaser = $this->teaser($post);
+    $this->assertTrue(strpos($teaser, $description) !== FALSE, 'The teaser shows the description.');
+    $this->assertTrue(strpos($teaser, $title) === FALSE, 'The teaser does not show the title.');
+    // Node templates leave out the heading if the title is empty.
+    $variables = array('node' => node_load($post['id']), 'title' => $title, 'page' => FALSE);
+    moby_preprocess_node($variables);
+    $this->assertIdentical($variables['title'], '', 'The node template has no title to show.');
+
+    // Other content types are not affected.
+    $this->backdropCreateContentType(array('type' => 'other', 'name' => 'Other'));
+    $other = $this->backdropCreateNode(array('type' => 'other', 'title' => 'Another title'));
+    $this->assertTrue(strpos($this->teaser(array('id' => $other->nid)), 'Another title') !== FALSE, 'Other content still shows its title in the teaser.');
+    $this->backdropGet('node/' . $other->nid);
+    $this->assertNoRaw('<span class="element-invisible">Another title', 'Other content still shows its title on its page.');
+  }
+
+  /**
+   * Tests titles written in the app.
+   */
+  public function testTitlesFromApp() {
+    config_set('moby.settings', 'mapping.title.source', 'app');
+    $meta = $this->apiRequest('GET', '/meta');
+    $this->assertIdentical($meta['features']['title'], TRUE, 'Apps are told to show a title field.');
+    $this->assertIdentical($meta['limits']['max_title_length'], 255, 'Apps are told the longest title.');
+
+    $post = $this->apiRequest('POST', '/posts', array('title' => " Up &\n the <ridge> ", 'description' => 'A hike'), $this->token);
+    $this->assertResponse(201);
+    $this->assertIdentical($post['title'], 'Up & the <ridge>', 'The title is saved as a single line.');
+    $this->assertEqual($this->storedTitle($post), 'Up & the <ridge>', 'The title is the node\'s title.');
+
+    // The title changes only when it is sent.
+    $path = '/posts/' . $post['id'];
+    $post = $this->apiRequest('PATCH', $path, array('description' => 'A long hike'), $this->token);
+    $this->assertIdentical($post['title'], 'Up & the <ridge>', 'Changing the description keeps the title.');
+    $post = $this->apiRequest('PATCH', $path, array('title' => 'Over the ridge'), $this->token);
+    $this->assertIdentical($post['title'], 'Over the ridge', 'The title can be changed.');
+
+    foreach (array('', '  ', NULL, 5, str_repeat('a', 256)) as $title) {
+      $response = $this->apiRequest('PATCH', $path, array('title' => $title), $this->token);
+      $this->assertError($response, 422, 'validation_failed', FALSE, 'title');
+      $response = $this->apiRequest('POST', '/posts', array('title' => $title, 'description' => 'A hike'), $this->token);
+      $this->assertError($response, 422, 'validation_failed', FALSE, 'title');
+    }
+    $response = $this->apiRequest('POST', '/posts', array('title' => str_repeat('é', 255), 'description' => 'A hike'), $this->token);
+    $this->assertResponse(201, 'A title may have 255 characters.');
+
+    // Apps from before API version 3 don't send a title.
+    $older = $this->apiRequest('POST', '/posts', array('description' => 'From an older app'), $this->token);
+    $this->assertResponse(201);
+    $this->assertIdentical($older['title'], 'From an older app', 'A title is generated when none is sent.');
+
+    $this->backdropGet('node/' . $post['id']);
+    $this->assertNoRaw('<span class="element-invisible">Over the ridge', 'The page shows the title.');
+    $this->assertTrue($this->xpath('//h1[normalize-space(text())="Over the ridge"]'), 'The title is the page heading.');
+    $this->assertTrue(strpos($this->teaser($post), 'Over the ridge') !== FALSE, 'The teaser shows the title.');
+  }
+
+  /**
+   * Tests that the settings form saves the setting.
+   */
+  public function testSettingsForm() {
+    $this->backdropLogin($this->backdropCreateUser(array('administer moby')));
+    $path = 'admin/config/services/moby';
+    $this->backdropGet($path);
+    $this->assertText('Show title field in app');
+    $this->assertText('Use generated title and hide title field');
+    $this->assertFieldChecked('edit-mapping-title-source-generated', 'Titles are generated by default.');
+
+    $this->backdropPost(NULL, array('mapping[title][source]' => 'app', 'title_length' => 50), t('Save configuration'));
+    $this->assertText('The configuration options have been saved.');
+    $this->assertFieldChecked('edit-mapping-title-source-app', 'The setting is saved.');
+    config('moby.settings')->load();
+    $this->assertEqual(config_get('moby.settings', 'title_length'), 50, 'The generated title length is saved.');
+    $this->assertIdentical(config_get('moby.settings', 'mapping.description.field'), 'field_text', 'The rest of the mapping is kept.');
+  }
+
+  /**
+   * Returns a post's teaser, as lists of content show it.
+   */
+  protected function teaser(array $post) {
+    config('moby.settings')->load();
+    $node = node_load($post['id'], NULL, TRUE);
+    $elements = node_view($node, 'teaser');
+    return backdrop_render($elements);
+  }
+
+}

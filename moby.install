@@ -293,3 +293,15 @@ function moby_update_1008() {
   $config->clear('auth_mechanism');
   $config->save();
 }
+
+/**
+ * Add the setting for where post titles come from.
+ */
+function moby_update_1009() {
+  $config = config('moby.settings');
+  if ($config->get('mapping.title.source') === NULL) {
+    $config->set('mapping.title.source', 'generated');
+    $config->save();
+    return t('Posts from the app no longer show their generated titles on the site. To write titles in the app and show them, change the "Title" setting at Configuration > Web services > Moby.');
+  }
+}

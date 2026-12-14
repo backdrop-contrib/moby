@@ -58,6 +58,9 @@ abstract class MobyApiTestCase extends BackdropWebTestCase {
       $options[CURLOPT_POSTFIELDS] = isset($body) ? json_encode($body) : '';
     }
     $content = $this->curlExec($options);
+    // The test browser shares its connection, and would otherwise send this
+    // method for the pages and forms it requests next.
+    curl_setopt($this->curlHandle, CURLOPT_CUSTOMREQUEST, NULL);
     $data = json_decode($content, TRUE);
     return is_array($data) ? $data : array();
   }

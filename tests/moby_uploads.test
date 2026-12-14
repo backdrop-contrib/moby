@@ -82,8 +82,6 @@ class MobyVideoSizeTestCase extends MobyApiTestCase {
    * Tests that a tiny limit that is already saved is reported.
    */
   public function testTinyLimitIsReported() {
-    // This comes first, as form submissions don't work after API requests,
-    // which leave their HTTP method set in the test browser.
     $this->backdropLogin($this->backdropCreateUser(array('administer site configuration', 'administer moby')));
 
     $this->assertNull($this->videoSizeIssue(), 'No limit is not an issue.');

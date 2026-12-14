@@ -10,6 +10,9 @@
     "max_video_size": "",
     "thumbnail_style": "moby_preview",
     "mapping": {
+        "title": {
+            "source": "generated"
+        },
         "description": {
             "field": "body",
             "format": "filtered_html"

@@ -21,3 +21,9 @@ name = Video size limit
 description = Checks that a maximum video upload size too small for any video is refused by the settings form, and reported by the setup wizard and to the apps.
 group = Moby
 file = moby_uploads.test
+
+[MobyPostTitleTestCase]
+name = Post titles
+description = Checks posts with titles written in the app, and that generated titles are not shown on the site.
+group = Moby
+file = moby_posts.test

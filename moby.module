@@ -16,7 +16,7 @@
  * Moby share the numbering: a module claims version N only once it implements
  * every change up to N.
  */
-define('MOBY_API_VERSION', 2);
+define('MOBY_API_VERSION', 3);
 
 /**
  * The oldest version of the REST API this module still answers. Older
@@ -43,6 +43,12 @@ define('MOBY_DEFAULT_THUMBNAIL_STYLE', 'moby_preview');
  * without one are answered as the newest version.
  */
 define('MOBY_API_PATH', 'api/moby');
+
+/**
+ * The maximum length of a post's title, in characters, which is the most a
+ * node title may hold.
+ */
+define('MOBY_MAX_TITLE_LENGTH', 255);
 
 /**
  * The maximum length of a media item's alt text, in characters.
@@ -746,13 +752,21 @@ function moby_theme() {
  *
  * Gathers the fields of posts into one element that is printed with
  * moby-post.tpl.php, so the theme's node template still prints the title,
- * date, and links around it.
+ * date, and links around it. Generated titles are hidden: here on the post's
+ * own page, and in moby_preprocess_node() in the node template.
  */
 function moby_node_view($node, $view_mode, $langcode) {
   $config = config('moby.settings');
   if (!$config->get('node_type') || $node->type !== $config->get('node_type')) {
     return;
   }
+  // The layout prints the page's title, rather than the node template. This
+  // is only for the post's own page, not those of its revisions.
+  $router_item = menu_get_item();
+  if (!moby_title_in_app() && $view_mode === 'full' && node_is_page($node) && $router_item['path'] === 'node/%') {
+    backdrop_set_title(moby_hidden_title($node), PASS_THROUGH);
+  }
+
   $mapping = $config->get('mapping');
   $parts = array(
     'description' => isset($mapping['description']['field']) ? $mapping['description']['field'] : '',
@@ -781,6 +795,46 @@ function moby_node_view($node, $view_mode, $langcode) {
     $element['#weight'] = min($weights);
     $node->content['moby_post'] = $element;
   }
+}
+
+/**
+ * Implements hook_preprocess_node().
+ *
+ * Hides generated titles of posts, in every view mode. They repeat the start
+ * of the description, and are only there because nodes need a title.
+ */
+function moby_preprocess_node(&$variables) {
+  $node_type = config_get('moby.settings', 'node_type');
+  if (!$node_type || $variables['node']->type !== $node_type || moby_title_in_app()) {
+    return;
+  }
+  // Some themes print the page's heading in the node template. Elsewhere,
+  // templates leave out the heading and its link when the title is empty.
+  $variables['title'] = $variables['page'] ? moby_hidden_title($variables['node']) : '';
+}
+
+/**
+ * Checks whether titles of posts are written in the app.
+ *
+ * @return bool
+ *   TRUE if apps show a title field, and posts show their titles on the site.
+ *   FALSE if titles are generated from the description, and hidden.
+ */
+function moby_title_in_app() {
+  return config_get('moby.settings', 'mapping.title.source') === 'app';
+}
+
+/**
+ * Returns a post's title as HTML that only screen readers present.
+ *
+ * Pages need a heading for screen readers, and a title for browser tabs and
+ * search engines, which take it from this with the tags removed.
+ *
+ * @param Node $node
+ *   The post's node.
+ */
+function moby_hidden_title($node) {
+  return '<span class="element-invisible">' . check_plain($node->title) . '</span>';
 }
 
 /**

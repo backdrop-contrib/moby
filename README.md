@@ -99,6 +99,8 @@ The test cases in the **Moby** group log in through the REST API as the apps do:
   test module.
 - **Email login API** (`modules/moby_auth_email/tests/`), with codes emailed
   by the Moby email login module.
+- **Post titles** (`tests/`), which checks posts with titles written in the
+  app, and that generated titles are not shown on the site.
 - **Video size limit** (`tests/`), which checks that a maximum video upload
   size too small for any video is refused and reported.
 - **Install defaults** (`tests/`), which checks that installing Moby adds its
@@ -115,7 +117,7 @@ php ./core/scripts/run-tests.sh --url http://localhost --force --group Moby
 Under development. The APIs are not solidified. The APIs are versioned to be
 compatible with specific builds of the iOS and Android apps.
 
-Current API version: `2`
+Current API version: `3`
 
 Issues
 ------
